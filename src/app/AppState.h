@@ -27,6 +27,8 @@ struct AppState
     char ffmpegPath[MAX_PATH] = {};
     char outputPath[MAX_PATH] = {};
     bool autoScroll = true;
+    bool showLogPanel = true;
+    bool showAboutPanel = false;
     std::vector<std::string> logs;
 
     AppState();

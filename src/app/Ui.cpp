@@ -189,10 +189,14 @@ void UiDraw(UiContext& ctx)
             if (ImGui::MenuItem("退出")) DestroyWindow(ctx.hwnd);
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("视图"))
+        {
+            ImGui::MenuItem("运行日志", nullptr, &state.showLogPanel);
+            ImGui::EndMenu();
+        }
         if (ImGui::BeginMenu("帮助"))
         {
-            if (ImGui::MenuItem("关于"))
-                AddLog(ctx, "ScreenRecorder | ImGui + Win32 + DX11 | gdigrab + libx264 + WASAPI");
+            if (ImGui::MenuItem("关于")) state.showAboutPanel = true;
             ImGui::EndMenu();
         }
         ImGui::EndMenuBar();
@@ -200,10 +204,6 @@ void UiDraw(UiContext& ctx)
 
     const bool running = ctx.recorder->IsRunning();
     if (running) ImGui::BeginDisabled();
-
-    ImGui::Columns(2, "RecorderLayout", false);
-    // 左列随窗口宽度伸缩，避免缩小时右侧日志区被挤没。
-    ImGui::SetColumnWidth(0, std::clamp(displaySize.x * 0.40f, 300.0f, 520.0f));
 
     ImGui::TextUnformatted("采集范围");
     ImGui::Separator();
@@ -300,19 +300,6 @@ void UiDraw(UiContext& ctx)
     else
         ImGui::TextColored(ImVec4(1.00f, 0.60f, 0.25f, 1.0f), "状态：未找到 ffmpeg，请指定正确路径");
 
-    ImGui::NextColumn();
-    ImGui::TextUnformatted("运行日志");
-    ImGui::Separator();
-    ImGui::Checkbox("自动滚动", &state.autoScroll);
-    ImGui::SameLine();
-    if (ImGui::SmallButton("清空日志")) state.logs.clear();
-    ImGui::BeginChild("LogView", ImVec2(0, -60), true, ImGuiWindowFlags_HorizontalScrollbar);
-    for (const auto& line : state.logs) ImGui::TextUnformatted(line.c_str());
-    if (state.autoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 12.0f)
-        ImGui::SetScrollHereY(1.0f);
-    ImGui::EndChild();
-
-    ImGui::Columns(1);
     if (running) ImGui::EndDisabled();
 
     ImGui::Separator();
@@ -329,4 +316,42 @@ void UiDraw(UiContext& ctx)
     ImGui::SameLine();
     ImGui::TextDisabled("输出：%s", state.outputPath);
     ImGui::End();
+
+    // 独立面板：运行日志。可在客户区内拖动、调整大小、折叠或关闭。
+    if (state.showLogPanel)
+    {
+        ImGui::SetNextWindowPos(ImVec2(displaySize.x * 0.42f, 40.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(std::max(360.0f, displaySize.x * 0.55f),
+            std::max(240.0f, displaySize.y - 80.0f)), ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("运行日志", &state.showLogPanel, ImGuiWindowFlags_NoCollapse))
+        {
+            ImGui::Checkbox("自动滚动", &state.autoScroll);
+            ImGui::SameLine();
+            if (ImGui::SmallButton("清空日志")) state.logs.clear();
+            ImGui::BeginChild("LogView", ImVec2(0, 0), true, ImGuiWindowFlags_HorizontalScrollbar);
+            for (const auto& line : state.logs) ImGui::TextUnformatted(line.c_str());
+            if (state.autoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 12.0f)
+                ImGui::SetScrollHereY(1.0f);
+            ImGui::EndChild();
+        }
+        ImGui::End();
+    }
+
+    // 独立面板：关于。由菜单打开，验证多窗口机制。
+    if (state.showAboutPanel)
+    {
+        ImGui::SetNextWindowPos(ImVec2(displaySize.x * 0.5f, displaySize.y * 0.5f),
+            ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        ImGui::Begin("关于", &state.showAboutPanel,
+            ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::TextUnformatted("ScreenRecorder");
+        ImGui::Separator();
+        ImGui::TextUnformatted("界面：Dear ImGui + Win32 + DirectX 11");
+        ImGui::TextUnformatted("视频：gdigrab + libx264 (H.264)");
+        ImGui::TextUnformatted("音频：WASAPI 环回 + 麦克风，AAC 编码");
+        ImGui::Separator();
+        ImGui::TextUnformatted("许可证：MIT");
+        ImGui::TextDisabled("https://github.com/hujianhua/ScreenRecorder");
+        ImGui::End();
+    }
 }
