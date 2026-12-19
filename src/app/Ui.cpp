@@ -4,6 +4,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 
@@ -148,10 +149,14 @@ void UiDraw(UiContext& ctx)
     AppState& state = *ctx.state;
     PumpLogs(ctx);
 
-    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Once);
-    ImGui::SetNextWindowSize(ImVec2(1180, 760), ImGuiCond_Once);
+    // 主面板始终铺满 Win32 客户区，随外层窗口缩放。
+    const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(displaySize);
     ImGui::Begin("录屏工具", nullptr,
-        ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus);
+        ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoCollapse |
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoTitleBar |
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
 
     if (ImGui::BeginMenuBar())
     {
@@ -173,7 +178,8 @@ void UiDraw(UiContext& ctx)
     if (running) ImGui::BeginDisabled();
 
     ImGui::Columns(2, "RecorderLayout", false);
-    ImGui::SetColumnWidth(0, 440.0f);
+    // 左列随窗口宽度伸缩，避免缩小时右侧日志区被挤没。
+    ImGui::SetColumnWidth(0, std::clamp(displaySize.x * 0.40f, 300.0f, 520.0f));
 
     ImGui::TextUnformatted("采集范围");
     ImGui::Separator();

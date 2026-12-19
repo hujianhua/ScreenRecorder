@@ -74,6 +74,14 @@ LRESULT CALLBACK RenderWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
     auto* self = s_instance;
     switch (msg)
     {
+    case WM_GETMINMAXINFO:
+    {
+        // 限制最小尺寸，避免窗口缩小时后控件互相挤压。
+        auto* mmi = reinterpret_cast<MINMAXINFO*>(lParam);
+        mmi->ptMinTrackSize.x = 900;
+        mmi->ptMinTrackSize.y = 560;
+        return 0;
+    }
     case WM_SIZE:
         if (self && self->device && wParam != SIZE_MINIMIZED)
         {
