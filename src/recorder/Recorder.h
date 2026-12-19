@@ -8,12 +8,13 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <string>
 #include <thread>
 
 #include "RecorderConfig.h"
 #include "common/LogSink.h"
 
-// 编排层：启动 ffmpeg 进程、管理 WASAPI 音频采集与混音、控制录制生命周期。
+// 编排层：视频由 ffmpeg 单独录制，音频由 WASAPI 采集写入 WAV，停止后混流为 MP4。
 class Recorder
 {
 public:
@@ -29,6 +30,8 @@ private:
     class AudioEngine;
 
     void StderrThreadFunc();
+    bool RunMux(const std::string& ffmpegPath, const std::string& videoPath,
+        const std::string& audioPath, const std::string& outputPath);
 
     LogSink& log;
     std::atomic<bool> running{ false };
@@ -36,9 +39,14 @@ private:
 
     HANDLE hStdinWrite = nullptr;   // ffmpeg 命令输入（停止时发送 q）
     HANDLE hStderrRead = nullptr;
-    HANDLE hAudioPipe = nullptr;    // Windows 命名管道，向 ffmpeg 提供 PCM 音频
     HANDLE hProcess = nullptr;
     DWORD processId = 0;
+
+    std::string ffmpegPath;
+    std::string outputPath;
+    std::string videoTempPath;
+    std::string audioTempPath;
+    bool hasAudio = false;
 
     std::unique_ptr<AudioEngine> audio;
     std::thread stderrThread;

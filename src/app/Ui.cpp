@@ -366,7 +366,7 @@ void UiDraw(UiContext& ctx)
         ImGui::Separator();
         ImGui::TextUnformatted("界面：Dear ImGui + Win32 + DirectX 11");
         ImGui::TextUnformatted("视频：gdigrab + libx264 (H.264)");
-        ImGui::TextUnformatted("音频：WASAPI 环回 + 麦克风，AAC 编码");
+        ImGui::TextUnformatted("音频：WASAPI 环回 + 麦克风，WAV 采集后与视频混流");
         ImGui::Separator();
         ImGui::TextUnformatted("许可证：MIT");
         ImGui::TextDisabled("https://github.com/hujianhua/ScreenRecorder");

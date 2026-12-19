@@ -49,4 +49,5 @@ target_link_libraries(ScreenRecorder PRIVATE
     comdlg32.lib
     ole32.lib
     propsys.lib
+    winmm.lib
 )

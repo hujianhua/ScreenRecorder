@@ -4,5 +4,10 @@
 
 #include "recorder/RecorderConfig.h"
 
-// 根据录制配置构造 ffmpeg 命令行：gdigrab 视频输入 + s16le 管道音频输入 → MP4/H.264。
-std::string BuildFfmpegCommand(const RecorderConfig& cfg);
+// 构造纯视频录制命令：gdigrab → libx264 → 临时 MP4。
+// 音频不再进入 ffmpeg 输入，避免流探测阻塞与实时管道反压。
+std::string BuildVideoCommand(const RecorderConfig& cfg, const std::string& videoPath);
+
+// 构造停止后的混流命令：拷贝视频流、把 WAV 音频编码为 AAC，并补齐/裁剪到视频长度。
+std::string BuildMuxCommand(const std::string& ffmpegPath, const std::string& videoPath,
+    const std::string& audioPath, const std::string& outputPath);

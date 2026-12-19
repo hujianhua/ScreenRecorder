@@ -24,6 +24,4 @@ struct RecorderConfig
 
     std::string ffmpegPath;
     std::string outputPath;
-    // ffmpeg 的音频输入目标；由 Recorder 填入 Windows 命名管道，空值时回退 pipe:0。
-    std::string audioInput;
 };

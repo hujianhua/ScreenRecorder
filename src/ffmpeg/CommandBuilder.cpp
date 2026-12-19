@@ -30,7 +30,7 @@ void AppendArg(std::string& cmd, const std::string& arg)
 }
 } // namespace
 
-std::string BuildFfmpegCommand(const RecorderConfig& cfg)
+std::string BuildVideoCommand(const RecorderConfig& cfg, const std::string& videoPath)
 {
     std::string cmd = "\"" + cfg.ffmpegPath + "\"";
     AppendArg(cmd, "-y");
@@ -38,6 +38,9 @@ std::string BuildFfmpegCommand(const RecorderConfig& cfg)
     AppendArg(cmd, "-loglevel");
     AppendArg(cmd, "info");
 
+    // 解耦采集与编码，给编码线程留出缓冲余量。
+    AppendArg(cmd, "-thread_queue_size");
+    AppendArg(cmd, "1024");
     AppendArg(cmd, "-f");
     AppendArg(cmd, "gdigrab");
     AppendArg(cmd, "-framerate");
@@ -61,21 +64,10 @@ std::string BuildFfmpegCommand(const RecorderConfig& cfg)
     AppendArg(cmd, "-i");
     AppendArg(cmd, input);
 
-    AppendArg(cmd, "-f");
-    AppendArg(cmd, "s16le");
-    AppendArg(cmd, "-ar");
-    AppendArg(cmd, "48000");
-    AppendArg(cmd, "-ac");
-    AppendArg(cmd, "2");
-    AppendArg(cmd, "-i");
-    AppendArg(cmd, cfg.audioInput.empty() ? "pipe:0" : cfg.audioInput);
-
     AppendArg(cmd, "-vf");
     AppendArg(cmd, "scale=trunc(iw/2)*2:trunc(ih/2)*2");
     AppendArg(cmd, "-map");
     AppendArg(cmd, "0:v:0");
-    AppendArg(cmd, "-map");
-    AppendArg(cmd, "1:a:0");
 
     AppendArg(cmd, "-c:v");
     AppendArg(cmd, "libx264");
@@ -86,14 +78,44 @@ std::string BuildFfmpegCommand(const RecorderConfig& cfg)
     AppendArg(cmd, "-pix_fmt");
     AppendArg(cmd, "yuv420p");
 
+    AppendArg(cmd, videoPath);
+    return cmd;
+}
+
+std::string BuildMuxCommand(const std::string& ffmpegPath, const std::string& videoPath,
+    const std::string& audioPath, const std::string& outputPath)
+{
+    std::string cmd = "\"" + ffmpegPath + "\"";
+    AppendArg(cmd, "-y");
+    AppendArg(cmd, "-hide_banner");
+    AppendArg(cmd, "-loglevel");
+    AppendArg(cmd, "warning");
+
+    AppendArg(cmd, "-i");
+    AppendArg(cmd, videoPath);
+    AppendArg(cmd, "-i");
+    AppendArg(cmd, audioPath);
+
+    AppendArg(cmd, "-map");
+    AppendArg(cmd, "0:v:0");
+    AppendArg(cmd, "-map");
+    AppendArg(cmd, "1:a:0");
+
+    // 视频流直接拷贝，不重新编码；音频编码为 AAC。
+    AppendArg(cmd, "-c:v");
+    AppendArg(cmd, "copy");
     AppendArg(cmd, "-c:a");
     AppendArg(cmd, "aac");
     AppendArg(cmd, "-b:a");
     AppendArg(cmd, "128k");
-    // 音频来自命名管道；停止时断开管道形成 EOF，-shortest 让 ffmpeg 正常收尾并写入 moov。
+
+    // apad 把音频补成无限长，-shortest 以视频结束时刻截断，保证时长严格等于画面长度。
+    AppendArg(cmd, "-af");
+    AppendArg(cmd, "apad");
     AppendArg(cmd, "-shortest");
+
     AppendArg(cmd, "-movflags");
     AppendArg(cmd, "+faststart");
-    AppendArg(cmd, cfg.outputPath);
+    AppendArg(cmd, outputPath);
     return cmd;
 }

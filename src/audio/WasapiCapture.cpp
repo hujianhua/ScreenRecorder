@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <vector>
 
 #include <mmdeviceapi.h>
 #include <audioclient.h>
