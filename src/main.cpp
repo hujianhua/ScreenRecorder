@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "app/AppState.h"
+#include "app/Theme.h"
 #include "app/Ui.h"
 #include "audio/AudioDevice.h"
 #include "common/LogSink.h"
@@ -38,6 +39,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    Theme::Apply();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 

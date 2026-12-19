@@ -9,6 +9,7 @@
 #include <cstdio>
 
 #include "AppState.h"
+#include "Theme.h"
 #include "audio/AudioDevice.h"
 #include "capture/RegionSelector.h"
 #include "capture/WindowEnumerator.h"
@@ -202,11 +203,15 @@ void UiDraw(UiContext& ctx)
         ImGui::EndMenuBar();
     }
 
+    // 控制区约束在左侧固定宽度内，右侧留给日志面板，避免控件被浮动面板遮挡。
+    const float controlWidth = std::clamp(displaySize.x * 0.42f, 400.0f, 560.0f);
+    // 预留底部操作区高度，避免按钮被滚动区域裁剪。
+    ImGui::BeginChild("Controls", ImVec2(controlWidth, -72.0f), false);
+
     const bool running = ctx.recorder->IsRunning();
     if (running) ImGui::BeginDisabled();
 
-    ImGui::TextUnformatted("采集范围");
-    ImGui::Separator();
+    Theme::SectionHeader("采集范围");
     ImGui::RadioButton("全屏", &state.mode, 0);
     ImGui::SameLine();
     ImGui::RadioButton("自定义区域", &state.mode, 1);
@@ -225,7 +230,7 @@ void UiDraw(UiContext& ctx)
         ImGui::InputInt("Y", &state.regionY);
         ImGui::InputInt("宽度", &state.regionW);
         ImGui::InputInt("高度", &state.regionH);
-        if (ImGui::Button("鼠标框选"))
+        if (Theme::GhostButton("鼠标框选"))
         {
             RECT rect{};
             if (SelectScreenRegion(ctx.hwnd, rect))
@@ -262,54 +267,51 @@ void UiDraw(UiContext& ctx)
             ImGui::EndCombo();
         }
         ImGui::SameLine();
-        if (ImGui::Button("刷新")) UiRefreshWindows(ctx);
+        if (Theme::GhostButton("刷新")) UiRefreshWindows(ctx);
         ImGui::TextDisabled("部分 UWP/游戏窗口可能无法通过 GDI 捕获。");
     }
 
     ImGui::Spacing();
-    ImGui::TextUnformatted("录制参数");
-    ImGui::Separator();
+    Theme::SectionHeader("录制参数");
     ImGui::SliderInt("帧率", &state.fps, 10, 60);
     ImGui::SliderInt("画质 (CRF)", &state.crf, 18, 30);
     ImGui::Checkbox("显示鼠标指针", &state.drawMouse);
 
     ImGui::Spacing();
-    ImGui::TextUnformatted("音频");
-    ImGui::Separator();
+    Theme::SectionHeader("音频");
     ImGui::Checkbox("录制系统声音", &state.systemAudio);
     if (state.systemAudio) DeviceCombo("输出设备", *ctx.outputDevices, state.outputDevice);
     ImGui::Checkbox("录制麦克风", &state.microphone);
     if (state.microphone) DeviceCombo("输入设备", *ctx.inputDevices, state.inputDevice);
 
     ImGui::Spacing();
-    ImGui::TextUnformatted("输出");
-    ImGui::Separator();
+    Theme::SectionHeader("输出");
     ImGui::InputText("##OutputPath", state.outputPath, IM_ARRAYSIZE(state.outputPath));
     ImGui::SameLine();
-    if (ImGui::Button("选择...")) ChooseOutputFile(ctx);
+    if (Theme::GhostButton("选择...")) ChooseOutputFile(ctx);
 
     ImGui::Spacing();
-    ImGui::TextUnformatted("ffmpeg 可执行文件");
+    Theme::SectionHeader("ffmpeg 可执行文件");
     ImGui::InputText("##FfmpegPath", state.ffmpegPath, IM_ARRAYSIZE(state.ffmpegPath));
     ImGui::SameLine();
-    if (ImGui::Button("浏览...")) ChooseFfmpegFile(ctx);
+    if (Theme::GhostButton("浏览...")) ChooseFfmpegFile(ctx);
     const std::wstring ffmpegWide = Utf8ToWide(state.ffmpegPath);
     const DWORD ffmpegAttr = GetFileAttributesW(ffmpegWide.c_str());
-    if (ffmpegAttr != INVALID_FILE_ATTRIBUTES && (ffmpegAttr & FILE_ATTRIBUTE_DIRECTORY) == 0)
-        ImGui::TextColored(ImVec4(0.40f, 0.85f, 0.50f, 1.0f), "状态：已找到 ffmpeg");
-    else
-        ImGui::TextColored(ImVec4(1.00f, 0.60f, 0.25f, 1.0f), "状态：未找到 ffmpeg，请指定正确路径");
+    const bool ffmpegFound = ffmpegAttr != INVALID_FILE_ATTRIBUTES &&
+        (ffmpegAttr & FILE_ATTRIBUTE_DIRECTORY) == 0;
+    Theme::StatusText(ffmpegFound, ffmpegFound ? "已找到 ffmpeg" : "未找到 ffmpeg，请指定正确路径");
 
     if (running) ImGui::EndDisabled();
+    ImGui::EndChild();
 
     ImGui::Separator();
     if (!running)
     {
-        if (ImGui::Button("开始录制", ImVec2(140, 34))) StartRecording(ctx);
+        if (Theme::PrimaryButton("开始录制", ImVec2(150, 40))) StartRecording(ctx);
     }
     else
     {
-        if (ImGui::Button("停止录制", ImVec2(140, 34))) ctx.recorder->Stop();
+        if (Theme::DangerButton("停止录制", ImVec2(150, 40))) ctx.recorder->Stop();
         ImGui::SameLine();
         ImGui::Text("录制中：%.1f 秒", ctx.recorder->ElapsedSeconds());
     }
@@ -320,14 +322,14 @@ void UiDraw(UiContext& ctx)
     // 独立面板：运行日志。可在客户区内拖动、调整大小、折叠或关闭。
     if (state.showLogPanel)
     {
-        ImGui::SetNextWindowPos(ImVec2(displaySize.x * 0.42f, 40.0f), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(std::max(360.0f, displaySize.x * 0.55f),
+        ImGui::SetNextWindowPos(ImVec2(controlWidth + 24.0f, 40.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(std::max(360.0f, displaySize.x - controlWidth - 48.0f),
             std::max(240.0f, displaySize.y - 80.0f)), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("运行日志", &state.showLogPanel, ImGuiWindowFlags_NoCollapse))
         {
             ImGui::Checkbox("自动滚动", &state.autoScroll);
             ImGui::SameLine();
-            if (ImGui::SmallButton("清空日志")) state.logs.clear();
+            if (Theme::GhostButton("清空日志")) state.logs.clear();
             ImGui::BeginChild("LogView", ImVec2(0, 0), true, ImGuiWindowFlags_HorizontalScrollbar);
             for (const auto& line : state.logs) ImGui::TextUnformatted(line.c_str());
             if (state.autoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 12.0f)

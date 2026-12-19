@@ -26,6 +26,7 @@ add_executable(ScreenRecorder WIN32
     src/recorder/Recorder.cpp
     src/platform/RenderWindow.cpp
     src/app/AppState.cpp
+    src/app/Theme.cpp
     src/app/Ui.cpp
     ${IMGUI_DIR}/imgui.cpp
     ${IMGUI_DIR}/imgui_demo.cpp
