@@ -1,0 +1,30 @@
+# 构建产物
+build/
+build-*/
+out/
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.lib
+
+# 录屏输出与 ImGui 布局缓存
+*.mp4
+*.mkv
+*.mov
+*.gif
+imgui.ini
+
+# IDE / 编辑器
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.VC.db
+*.opensdf
+
+# 系统文件
+Thumbs.db
+Desktop.ini
+.DS_Store

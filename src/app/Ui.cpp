@@ -1,0 +1,291 @@
+#include "Ui.h"
+
+#include <commdlg.h>
+
+#include <imgui.h>
+
+#include <cstdarg>
+#include <cstdio>
+
+#include "AppState.h"
+#include "audio/AudioDevice.h"
+#include "capture/RegionSelector.h"
+#include "capture/WindowEnumerator.h"
+#include "common/LogSink.h"
+#include "common/StringUtil.h"
+#include "recorder/Recorder.h"
+#include "recorder/RecorderConfig.h"
+
+namespace {
+void AddLog(UiContext& ctx, const char* fmt, ...)
+{
+    char buf[1024] = {};
+    va_list args;
+    va_start(args, fmt);
+    std::vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    ctx.state->logs.emplace_back(buf);
+    if (ctx.state->logs.size() > 500) ctx.state->logs.erase(ctx.state->logs.begin());
+}
+
+void PumpLogs(UiContext& ctx)
+{
+    std::string line;
+    while (ctx.logSink->Pop(line)) AddLog(ctx, "%s", line.c_str());
+}
+
+void DeviceCombo(const char* label, const std::vector<AudioDeviceInfo>& devices, int& index)
+{
+    const char* preview = (index >= 0 && index < static_cast<int>(devices.size()))
+        ? devices[index].name.c_str() : "";
+    if (ImGui::BeginCombo(label, preview))
+    {
+        for (int i = 0; i < static_cast<int>(devices.size()); ++i)
+        {
+            bool selected = (i == index);
+            if (ImGui::Selectable(devices[i].name.c_str(), selected)) index = i;
+            if (selected) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+}
+
+void ChooseOutputFile(UiContext& ctx)
+{
+    AppState& state = *ctx.state;
+    wchar_t file[MAX_PATH] = {};
+    std::wstring current = Utf8ToWide(state.outputPath);
+    wcsncpy_s(file, MAX_PATH, current.c_str(), MAX_PATH - 1);
+
+    OPENFILENAMEW ofn = {};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = ctx.hwnd;
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrFilter = L"MP4 视频\0*.mp4\0所有文件\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrDefExt = L"mp4";
+    ofn.Flags = OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+    if (GetSaveFileNameW(&ofn))
+    {
+        std::wstring result = file;
+        if (result.size() < 4 || result.substr(result.size() - 4) != L".mp4")
+            result += L".mp4";
+        std::string utf8 = WideToUtf8(result);
+        std::snprintf(state.outputPath, sizeof(state.outputPath), "%s", utf8.c_str());
+    }
+}
+
+void StartRecording(UiContext& ctx)
+{
+    AppState& state = *ctx.state;
+    if (ctx.recorder->IsRunning()) return;
+
+    RecorderConfig cfg;
+    cfg.mode = static_cast<RecorderConfig::Mode>(state.mode);
+    cfg.regionX = state.regionX;
+    cfg.regionY = state.regionY;
+    cfg.regionW = state.regionW;
+    cfg.regionH = state.regionH;
+    cfg.fps = state.fps;
+    cfg.drawMouse = state.drawMouse;
+    cfg.crf = state.crf;
+    cfg.systemAudio = state.systemAudio;
+    cfg.microphone = state.microphone;
+    cfg.ffmpegPath = state.ffmpegPath;
+    cfg.outputPath = state.outputPath;
+
+    if (state.systemAudio && state.outputDevice > 0 &&
+        state.outputDevice < static_cast<int>(ctx.outputDevices->size()))
+        cfg.systemDeviceId = (*ctx.outputDevices)[state.outputDevice].id;
+    if (state.microphone && state.inputDevice > 0 &&
+        state.inputDevice < static_cast<int>(ctx.inputDevices->size()))
+        cfg.micDeviceId = (*ctx.inputDevices)[state.inputDevice].id;
+
+    if (state.mode == 2)
+    {
+        if (ctx.windowTitles->empty() || state.windowIndex < 0 ||
+            state.windowIndex >= static_cast<int>(ctx.windowTitles->size()))
+        {
+            AddLog(ctx, "请先选择要录制的窗口。");
+            return;
+        }
+        cfg.windowTitle = (*ctx.windowTitles)[state.windowIndex];
+    }
+
+    if (state.outputPath[0] == '\0')
+    {
+        AddLog(ctx, "请先设置输出文件路径。");
+        return;
+    }
+
+    if (!ctx.recorder->Start(cfg)) AddLog(ctx, "录制启动失败，请检查 ffmpeg 路径与参数。");
+}
+} // namespace
+
+void UiRefreshDevices(UiContext& ctx)
+{
+    AppState& state = *ctx.state;
+    *ctx.outputDevices = EnumAudioDevices(false);
+    *ctx.inputDevices = EnumAudioDevices(true);
+    if (state.outputDevice >= static_cast<int>(ctx.outputDevices->size())) state.outputDevice = 0;
+    if (state.inputDevice >= static_cast<int>(ctx.inputDevices->size())) state.inputDevice = 0;
+    AddLog(ctx, "已刷新音频设备：输出 %d 个，输入 %d 个。",
+        static_cast<int>(ctx.outputDevices->size()), static_cast<int>(ctx.inputDevices->size()));
+}
+
+void UiRefreshWindows(UiContext& ctx)
+{
+    AppState& state = *ctx.state;
+    *ctx.windowTitles = EnumTopLevelWindowTitles();
+    if (state.windowIndex >= static_cast<int>(ctx.windowTitles->size())) state.windowIndex = 0;
+    AddLog(ctx, "已刷新窗口列表：%d 个。", static_cast<int>(ctx.windowTitles->size()));
+}
+
+void UiDraw(UiContext& ctx)
+{
+    AppState& state = *ctx.state;
+    PumpLogs(ctx);
+
+    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Once);
+    ImGui::SetNextWindowSize(ImVec2(1180, 760), ImGuiCond_Once);
+    ImGui::Begin("录屏工具", nullptr,
+        ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoBringToFrontOnFocus);
+
+    if (ImGui::BeginMenuBar())
+    {
+        if (ImGui::BeginMenu("文件"))
+        {
+            if (ImGui::MenuItem("退出")) DestroyWindow(ctx.hwnd);
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("帮助"))
+        {
+            if (ImGui::MenuItem("关于"))
+                AddLog(ctx, "ScreenRecorder | ImGui + Win32 + DX11 | gdigrab + libx264 + WASAPI");
+            ImGui::EndMenu();
+        }
+        ImGui::EndMenuBar();
+    }
+
+    const bool running = ctx.recorder->IsRunning();
+    if (running) ImGui::BeginDisabled();
+
+    ImGui::Columns(2, "RecorderLayout", false);
+    ImGui::SetColumnWidth(0, 440.0f);
+
+    ImGui::TextUnformatted("采集范围");
+    ImGui::Separator();
+    ImGui::RadioButton("全屏", &state.mode, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton("自定义区域", &state.mode, 1);
+    ImGui::SameLine();
+    ImGui::RadioButton("指定窗口", &state.mode, 2);
+
+    ImGui::Spacing();
+    if (state.mode == 0)
+    {
+        ImGui::TextDisabled("将录制主显示器全屏，鼠标指针可开关。");
+    }
+    else if (state.mode == 1)
+    {
+        ImGui::TextUnformatted("区域坐标（虚拟屏幕）");
+        ImGui::InputInt("X", &state.regionX);
+        ImGui::InputInt("Y", &state.regionY);
+        ImGui::InputInt("宽度", &state.regionW);
+        ImGui::InputInt("高度", &state.regionH);
+        if (ImGui::Button("鼠标框选"))
+        {
+            RECT rect{};
+            if (SelectScreenRegion(ctx.hwnd, rect))
+            {
+                state.regionX = rect.left;
+                state.regionY = rect.top;
+                state.regionW = static_cast<int>(rect.right - rect.left);
+                state.regionH = static_cast<int>(rect.bottom - rect.top);
+                AddLog(ctx, "已选择区域：%d,%d %dx%d", state.regionX, state.regionY,
+                    state.regionW, state.regionH);
+            }
+            else
+            {
+                AddLog(ctx, "区域选择已取消或区域过小。");
+            }
+        }
+        if (state.regionW % 2 != 0 || state.regionH % 2 != 0)
+            ImGui::TextColored(ImVec4(1.0f, 0.65f, 0.2f, 1.0f), "宽高会自动调整为偶数以兼容 H.264。");
+    }
+    else
+    {
+        const char* preview = (!ctx.windowTitles->empty() && state.windowIndex >= 0 &&
+            state.windowIndex < static_cast<int>(ctx.windowTitles->size()))
+            ? (*ctx.windowTitles)[state.windowIndex].c_str() : "";
+        if (ImGui::BeginCombo("窗口标题", preview))
+        {
+            for (int i = 0; i < static_cast<int>(ctx.windowTitles->size()); ++i)
+            {
+                bool selected = (i == state.windowIndex);
+                if (ImGui::Selectable((*ctx.windowTitles)[i].c_str(), selected))
+                    state.windowIndex = i;
+                if (selected) ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("刷新")) UiRefreshWindows(ctx);
+        ImGui::TextDisabled("部分 UWP/游戏窗口可能无法通过 GDI 捕获。");
+    }
+
+    ImGui::Spacing();
+    ImGui::TextUnformatted("录制参数");
+    ImGui::Separator();
+    ImGui::SliderInt("帧率", &state.fps, 10, 60);
+    ImGui::SliderInt("画质 (CRF)", &state.crf, 18, 30);
+    ImGui::Checkbox("显示鼠标指针", &state.drawMouse);
+
+    ImGui::Spacing();
+    ImGui::TextUnformatted("音频");
+    ImGui::Separator();
+    ImGui::Checkbox("录制系统声音", &state.systemAudio);
+    if (state.systemAudio) DeviceCombo("输出设备", *ctx.outputDevices, state.outputDevice);
+    ImGui::Checkbox("录制麦克风", &state.microphone);
+    if (state.microphone) DeviceCombo("输入设备", *ctx.inputDevices, state.inputDevice);
+
+    ImGui::Spacing();
+    ImGui::TextUnformatted("输出");
+    ImGui::Separator();
+    ImGui::InputText("##OutputPath", state.outputPath, IM_ARRAYSIZE(state.outputPath));
+    ImGui::SameLine();
+    if (ImGui::Button("选择...")) ChooseOutputFile(ctx);
+    ImGui::TextDisabled("ffmpeg：%s", state.ffmpegPath);
+
+    ImGui::NextColumn();
+    ImGui::TextUnformatted("运行日志");
+    ImGui::Separator();
+    ImGui::Checkbox("自动滚动", &state.autoScroll);
+    ImGui::SameLine();
+    if (ImGui::SmallButton("清空日志")) state.logs.clear();
+    ImGui::BeginChild("LogView", ImVec2(0, -60), true, ImGuiWindowFlags_HorizontalScrollbar);
+    for (const auto& line : state.logs) ImGui::TextUnformatted(line.c_str());
+    if (state.autoScroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 12.0f)
+        ImGui::SetScrollHereY(1.0f);
+    ImGui::EndChild();
+
+    ImGui::Columns(1);
+    if (running) ImGui::EndDisabled();
+
+    ImGui::Separator();
+    if (!running)
+    {
+        if (ImGui::Button("开始录制", ImVec2(140, 34))) StartRecording(ctx);
+    }
+    else
+    {
+        if (ImGui::Button("停止录制", ImVec2(140, 34))) ctx.recorder->Stop();
+        ImGui::SameLine();
+        ImGui::Text("录制中：%.1f 秒", ctx.recorder->ElapsedSeconds());
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("输出：%s", state.outputPath);
+    ImGui::End();
+}

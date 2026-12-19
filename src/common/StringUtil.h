@@ -1,0 +1,6 @@
+#pragma once
+
+#include <string>
+
+std::string WideToUtf8(const std::wstring& src);
+std::wstring Utf8ToWide(const std::string& src);
