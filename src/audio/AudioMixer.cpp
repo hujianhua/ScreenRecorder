@@ -46,7 +46,7 @@ void AudioMixer::Run()
 
     while (!stop.load())
     {
-        bool hasData = false;
+        // 即使没有采集到声音，也持续写入 20 ms 静音，保证 ffmpeg 的音频输入不会阻塞。
         {
             std::lock_guard<std::mutex> lk(mtx);
             for (int i = 0; i < 2; ++i)
@@ -57,14 +57,7 @@ void AudioMixer::Run()
                 size_t n = std::min(dst.size(), q.size());
                 for (size_t k = 0; k < n; ++k) dst[k] = q[k];
                 q.erase(q.begin(), q.begin() + static_cast<std::ptrdiff_t>(n));
-                if (n > 0) hasData = true;
             }
-        }
-
-        if (!hasData)
-        {
-            Sleep(10);
-            continue;
         }
 
         for (size_t i = 0; i < pcm.size(); ++i)
@@ -81,6 +74,7 @@ void AudioMixer::Run()
             log.Push("[音频] 写入管道失败，停止混音。");
             break;
         }
+        Sleep(20); // 20 ms 数据按实时速率写入，避免音频时间戳超前。
     }
 }
 

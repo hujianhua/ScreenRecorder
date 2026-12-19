@@ -34,8 +34,9 @@ private:
     std::atomic<bool> running{ false };
     std::chrono::steady_clock::time_point startTime;
 
-    HANDLE hStdinWrite = nullptr;
+    HANDLE hStdinWrite = nullptr;   // ffmpeg 命令输入（停止时发送 q）
     HANDLE hStderrRead = nullptr;
+    HANDLE hAudioPipe = nullptr;    // Windows 命名管道，向 ffmpeg 提供 PCM 音频
     HANDLE hProcess = nullptr;
     DWORD processId = 0;
 

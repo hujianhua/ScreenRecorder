@@ -45,7 +45,8 @@ std::string BuildFfmpegCommand(const RecorderConfig& cfg)
     AppendArg(cmd, "-draw_mouse");
     AppendArg(cmd, cfg.drawMouse ? "1" : "0");
 
-    if (cfg.mode == RecorderConfig::Mode::Region)
+    // 全屏与自定义区域都显式指定捕获范围；全屏用主显示器尺寸，避免误抓整个虚拟桌面。
+    if (cfg.mode != RecorderConfig::Mode::Window)
     {
         AppendArg(cmd, "-offset_x");
         AppendArg(cmd, std::to_string(cfg.regionX));
@@ -67,7 +68,7 @@ std::string BuildFfmpegCommand(const RecorderConfig& cfg)
     AppendArg(cmd, "-ac");
     AppendArg(cmd, "2");
     AppendArg(cmd, "-i");
-    AppendArg(cmd, "pipe:0");
+    AppendArg(cmd, cfg.audioInput.empty() ? "pipe:0" : cfg.audioInput);
 
     AppendArg(cmd, "-vf");
     AppendArg(cmd, "scale=trunc(iw/2)*2:trunc(ih/2)*2");
@@ -89,6 +90,7 @@ std::string BuildFfmpegCommand(const RecorderConfig& cfg)
     AppendArg(cmd, "aac");
     AppendArg(cmd, "-b:a");
     AppendArg(cmd, "128k");
+    // 音频来自命名管道；停止时断开管道形成 EOF，-shortest 让 ffmpeg 正常收尾并写入 moov。
     AppendArg(cmd, "-shortest");
     AppendArg(cmd, "-movflags");
     AppendArg(cmd, "+faststart");

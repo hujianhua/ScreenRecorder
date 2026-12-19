@@ -63,6 +63,19 @@ bool Recorder::Start(const RecorderConfig& cfg)
         return false;
     }
 
+    // 音频走 Windows 命名管道，stdin 留给停止命令 q；避免 -shortest 误判流结束。
+    const std::wstring pipeName = L"\\\\.\\pipe\\screenrecorder_audio_" +
+        std::to_wstring(GetCurrentProcessId());
+    hAudioPipe = CreateNamedPipeW(pipeName.c_str(), PIPE_ACCESS_OUTBOUND,
+        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+        1, 65536, 65536, 0, nullptr);
+    if (hAudioPipe == INVALID_HANDLE_VALUE)
+    {
+        log.Push("[错误] 创建音频管道失败，错误码：" + std::to_string(GetLastError()));
+        hAudioPipe = nullptr;
+        return false;
+    }
+
     SECURITY_ATTRIBUTES sa = {};
     sa.nLength = sizeof(sa);
     sa.bInheritHandle = TRUE;
@@ -73,6 +86,11 @@ bool Recorder::Start(const RecorderConfig& cfg)
         !CreatePipe(&hStderrRead, &stderrWrite, &sa, 0))
     {
         log.Push("[错误] 创建管道失败。");
+        CloseHandle(hAudioPipe); hAudioPipe = nullptr;
+        if (hStdinWrite) { CloseHandle(hStdinWrite); hStdinWrite = nullptr; }
+        if (hStderrRead) { CloseHandle(hStderrRead); hStderrRead = nullptr; }
+        if (stdinRead) CloseHandle(stdinRead);
+        if (stderrWrite) CloseHandle(stderrWrite);
         return false;
     }
     SetHandleInformation(hStdinWrite, HANDLE_FLAG_INHERIT, 0);
@@ -86,9 +104,12 @@ bool Recorder::Start(const RecorderConfig& cfg)
     si.hStdError = stderrWrite;
     si.wShowWindow = SW_HIDE;
 
+    RecorderConfig actual = cfg;
+    actual.audioInput = WideToUtf8(pipeName);
+
     PROCESS_INFORMATION pi = {};
     // BuildFfmpegCommand 输出 UTF-8；CreateProcessW 需要 UTF-16 命令行。
-    const std::wstring cmdWide = Utf8ToWide(BuildFfmpegCommand(cfg));
+    const std::wstring cmdWide = Utf8ToWide(BuildFfmpegCommand(actual));
     std::vector<wchar_t> mutableCmd(cmdWide.begin(), cmdWide.end());
     mutableCmd.push_back(L'\0');
 
@@ -100,9 +121,9 @@ bool Recorder::Start(const RecorderConfig& cfg)
     if (!created)
     {
         log.Push("[错误] ffmpeg 启动失败，错误码：" + std::to_string(GetLastError()));
-        CloseHandle(hStdinWrite);
-        CloseHandle(hStderrRead);
-        hStdinWrite = hStderrRead = nullptr;
+        CloseHandle(hStdinWrite); hStdinWrite = nullptr;
+        CloseHandle(hStderrRead); hStderrRead = nullptr;
+        CloseHandle(hAudioPipe); hAudioPipe = nullptr;
         return false;
     }
 
@@ -110,8 +131,46 @@ bool Recorder::Start(const RecorderConfig& cfg)
     processId = pi.dwProcessId;
     CloseHandle(pi.hThread);
 
+    // 等待 ffmpeg 打开命名管道，最多 5 秒；超时视为启动失败。
+    OVERLAPPED ov = {};
+    ov.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    BOOL connected = ConnectNamedPipe(hAudioPipe, &ov);
+    if (!connected)
+    {
+        const DWORD err = GetLastError();
+        if (err == ERROR_IO_PENDING)
+        {
+            connected = WaitForSingleObject(ov.hEvent, 5000) == WAIT_OBJECT_0;
+        }
+        else if (err == ERROR_PIPE_CONNECTED)
+        {
+            connected = TRUE;
+        }
+    }
+    if (ov.hEvent) CloseHandle(ov.hEvent);
+    if (!connected)
+    {
+        log.Push("[错误] ffmpeg 未连接音频管道。");
+        TerminateProcess(hProcess, 1);
+        WaitForSingleObject(hProcess, 5000);
+        CloseHandle(hProcess); hProcess = nullptr;
+        CloseHandle(hStdinWrite); hStdinWrite = nullptr;
+        CloseHandle(hStderrRead); hStderrRead = nullptr;
+        CloseHandle(hAudioPipe); hAudioPipe = nullptr;
+        processId = 0;
+        return false;
+    }
+
+    // 预填 1 秒静音：避免 ffmpeg 探测命名管道时读到空流而报 demuxing 错误。
+    {
+        std::vector<short> prefill(48000 * 2, 0);
+        DWORD written = 0;
+        WriteFile(hAudioPipe, prefill.data(), static_cast<DWORD>(prefill.size() * sizeof(short)),
+            &written, nullptr);
+    }
+
     startTime = std::chrono::steady_clock::now();
-    audio = std::make_unique<AudioEngine>(log, hStdinWrite);
+    audio = std::make_unique<AudioEngine>(log, hAudioPipe);
     audio->Start(cfg);
 
     stderrThread = std::thread([this] { StderrThreadFunc(); });
@@ -125,7 +184,9 @@ void Recorder::Stop()
 {
     if (!running.exchange(false)) return;
 
+    // 先停混音线程，再断开音频管道形成 EOF；-shortest 据此让 ffmpeg 正常收尾。
     if (audio) audio->Stop();
+    if (hAudioPipe) DisconnectNamedPipe(hAudioPipe);
     if (hStdinWrite)
     {
         CloseHandle(hStdinWrite);
@@ -145,6 +206,11 @@ void Recorder::Stop()
     {
         CloseHandle(hStderrRead);
         hStderrRead = nullptr;
+    }
+    if (hAudioPipe)
+    {
+        CloseHandle(hAudioPipe);
+        hAudioPipe = nullptr;
     }
     audio.reset();
     processId = 0;

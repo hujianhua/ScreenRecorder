@@ -110,10 +110,21 @@ void StartRecording(UiContext& ctx)
 
     RecorderConfig cfg;
     cfg.mode = static_cast<RecorderConfig::Mode>(state.mode);
-    cfg.regionX = state.regionX;
-    cfg.regionY = state.regionY;
-    cfg.regionW = state.regionW;
-    cfg.regionH = state.regionH;
+    if (state.mode == 0)
+    {
+        // “全屏”按主显示器处理；多屏虚拟桌面 3840x1080 的 4K 编码会严重掉帧。
+        cfg.regionX = 0;
+        cfg.regionY = 0;
+        cfg.regionW = GetSystemMetrics(SM_CXSCREEN);
+        cfg.regionH = GetSystemMetrics(SM_CYSCREEN);
+    }
+    else
+    {
+        cfg.regionX = state.regionX;
+        cfg.regionY = state.regionY;
+        cfg.regionW = state.regionW;
+        cfg.regionH = state.regionH;
+    }
     cfg.fps = state.fps;
     cfg.drawMouse = state.drawMouse;
     cfg.crf = state.crf;
@@ -153,8 +164,9 @@ void StartRecording(UiContext& ctx)
 void UiRefreshDevices(UiContext& ctx)
 {
     AppState& state = *ctx.state;
-    *ctx.outputDevices = EnumAudioDevices(false);
-    *ctx.inputDevices = EnumAudioDevices(true);
+    // render=true 对应播放/输出设备，false 对应采集/输入设备。
+    *ctx.outputDevices = EnumAudioDevices(true);
+    *ctx.inputDevices = EnumAudioDevices(false);
     if (state.outputDevice >= static_cast<int>(ctx.outputDevices->size())) state.outputDevice = 0;
     if (state.inputDevice >= static_cast<int>(ctx.inputDevices->size())) state.inputDevice = 0;
     AddLog(ctx, "已刷新音频设备：输出 %d 个，输入 %d 个。",
