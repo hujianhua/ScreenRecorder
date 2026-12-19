@@ -25,6 +25,7 @@ Windows 平台的轻量级录屏工具。使用 Dear ImGui 绘制界面，ffmpeg
 ScreenRecorder/
 ├── CMakeLists.txt              # 构建配置
 ├── build.bat                   # Windows 一键构建并启动
+├── publish.bat                 # 生成便携分发包到 dist/
 ├── src/
 │   ├── main.cpp                # 程序入口与主循环
 │   ├── app/                    # UI 状态与 ImGui 绘制
@@ -60,7 +61,30 @@ cmake --build build --config Release
 build\Release\ScreenRecorder.exe
 ```
 
-程序首次启动时会探测常见 ffmpeg 安装路径；若未找到，请在界面中手动填写 `ffmpeg.exe` 的完整路径。
+程序启动时按以下顺序探测 ffmpeg：① 与 `ScreenRecorder.exe` 同目录 → ② 系统 PATH → ③ 常见安装路径。若均未找到，可在界面「输出」区的 `ffmpeg 可执行文件` 输入框中手动填写，或点击「浏览...」选择。状态提示会显示是否找到。
+
+## 便携分发
+
+运行 `publish.bat` 会在 `dist/` 生成可直接拷到其他 Windows 机器使用的完整包：
+
+```bat
+publish.bat
+```
+
+`dist/` 内容：
+
+```text
+dist/
+├── ScreenRecorder.exe          # 主程序（静态链接 CRT，无需 VC++ Redistributable）
+├── ffmpeg.exe                  # 约 95 MB，需含 gdigrab + libx264 + aac
+├── README.txt
+├── LICENSE-ScreenRecorder.txt  # MIT
+└── LICENSE-ffmpeg-GPL.txt      # ffmpeg 的 GPL 许可证
+```
+
+脚本会自动跳过 Chocolatey 的 shim（`bin\ffmpeg.exe`，约 384 KB），复制真实二进制。将整个 `dist` 文件夹拷到目标机器即可运行，无需安装。若目标机器已有 ffmpeg，也可只分发 `ScreenRecorder.exe`，在界面中指定其路径。
+
+**许可注意**：ffmpeg 的某些构建（含 `libx264`）采用 GPL。以独立进程方式调用时，主程序仍可保持 MIT 许可，但分发的 ffmpeg 二进制须附带其许可证与源码获取途径，见 `LICENSE-ffmpeg-GPL.txt`。
 
 ## 使用
 
@@ -80,7 +104,7 @@ build\Release\ScreenRecorder.exe
 
 - 本项目采用 [MIT License](LICENSE)。
 - 内置的 Dear ImGui 采用 MIT License，见 `third_party/imgui/LICENSE.txt`。
-- 本项目不分发 ffmpeg 二进制。请自行安装 ffmpeg 并遵守其对应构建的许可证。
+- 源码仓库不包含 ffmpeg 二进制；`publish.bat` 生成的 `dist/` 会从本机已安装的 ffmpeg 复制二进制，其许可证随包附带。
 
 ## 贡献
 

@@ -78,6 +78,30 @@ void ChooseOutputFile(UiContext& ctx)
     }
 }
 
+void ChooseFfmpegFile(UiContext& ctx)
+{
+    AppState& state = *ctx.state;
+    wchar_t file[MAX_PATH] = {};
+    std::wstring current = Utf8ToWide(state.ffmpegPath);
+    wcsncpy_s(file, MAX_PATH, current.c_str(), MAX_PATH - 1);
+
+    OPENFILENAMEW ofn = {};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = ctx.hwnd;
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrFilter = L"ffmpeg 可执行文件\0ffmpeg.exe\0可执行文件\0*.exe\0所有文件\0*.*\0";
+    ofn.nFilterIndex = 1;
+    ofn.lpstrDefExt = L"exe";
+    ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+
+    if (GetOpenFileNameW(&ofn))
+    {
+        std::string utf8 = WideToUtf8(file);
+        std::snprintf(state.ffmpegPath, sizeof(state.ffmpegPath), "%s", utf8.c_str());
+    }
+}
+
 void StartRecording(UiContext& ctx)
 {
     AppState& state = *ctx.state;
@@ -263,7 +287,17 @@ void UiDraw(UiContext& ctx)
     ImGui::InputText("##OutputPath", state.outputPath, IM_ARRAYSIZE(state.outputPath));
     ImGui::SameLine();
     if (ImGui::Button("选择...")) ChooseOutputFile(ctx);
-    ImGui::TextDisabled("ffmpeg：%s", state.ffmpegPath);
+
+    ImGui::Spacing();
+    ImGui::TextUnformatted("ffmpeg 可执行文件");
+    ImGui::InputText("##FfmpegPath", state.ffmpegPath, IM_ARRAYSIZE(state.ffmpegPath));
+    ImGui::SameLine();
+    if (ImGui::Button("浏览...")) ChooseFfmpegFile(ctx);
+    const DWORD ffmpegAttr = GetFileAttributesA(state.ffmpegPath);
+    if (ffmpegAttr != INVALID_FILE_ATTRIBUTES && (ffmpegAttr & FILE_ATTRIBUTE_DIRECTORY) == 0)
+        ImGui::TextColored(ImVec4(0.40f, 0.85f, 0.50f, 1.0f), "状态：已找到 ffmpeg");
+    else
+        ImGui::TextColored(ImVec4(1.00f, 0.60f, 0.25f, 1.0f), "状态：未找到 ffmpeg，请指定正确路径");
 
     ImGui::NextColumn();
     ImGui::TextUnformatted("运行日志");

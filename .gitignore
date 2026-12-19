@@ -1,7 +1,8 @@
-# 构建产物
+# 构建产物与分发包（含 ffmpeg 二进制，体积大且不入库）
 build/
 build-*/
 out/
+dist/
 *.obj
 *.exe
 *.pdb
