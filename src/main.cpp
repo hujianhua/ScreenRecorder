@@ -63,6 +63,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
     std::vector<AudioDeviceInfo> outputDevices;
     std::vector<AudioDeviceInfo> inputDevices;
     std::vector<std::string> windowTitles;
+    std::vector<MonitorInfo> monitors;
 
     UiContext ctx;
     ctx.logSink = &logSink;
@@ -72,8 +73,10 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
     ctx.outputDevices = &outputDevices;
     ctx.inputDevices = &inputDevices;
     ctx.windowTitles = &windowTitles;
+    ctx.monitors = &monitors;
 
     UiRefreshDevices(ctx);
+    UiRefreshMonitors(ctx);
     UiRefreshWindows(ctx);
     state.logs.push_back("就绪。建议先设置输出路径，再开始录制。");
 

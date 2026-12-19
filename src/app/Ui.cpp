@@ -112,11 +112,23 @@ void StartRecording(UiContext& ctx)
     cfg.mode = static_cast<RecorderConfig::Mode>(state.mode);
     if (state.mode == 0)
     {
-        // “全屏”按主显示器处理；多屏虚拟桌面 3840x1080 的 4K 编码会严重掉帧。
-        cfg.regionX = 0;
-        cfg.regionY = 0;
-        cfg.regionW = GetSystemMetrics(SM_CXSCREEN);
-        cfg.regionH = GetSystemMetrics(SM_CYSCREEN);
+        // 全屏模式：默认捕获整个虚拟桌面（所有显示器合并），也可指定单个显示器。
+        if (state.monitorIndex >= 0 &&
+            state.monitorIndex < static_cast<int>(ctx.monitors->size()))
+        {
+            const RECT& r = (*ctx.monitors)[state.monitorIndex].rect;
+            cfg.regionX = r.left;
+            cfg.regionY = r.top;
+            cfg.regionW = static_cast<int>(r.right - r.left);
+            cfg.regionH = static_cast<int>(r.bottom - r.top);
+        }
+        else
+        {
+            cfg.regionX = GetSystemMetrics(SM_XVIRTUALSCREEN);
+            cfg.regionY = GetSystemMetrics(SM_YVIRTUALSCREEN);
+            cfg.regionW = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+            cfg.regionH = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        }
     }
     else
     {
@@ -171,6 +183,15 @@ void UiRefreshDevices(UiContext& ctx)
     if (state.inputDevice >= static_cast<int>(ctx.inputDevices->size())) state.inputDevice = 0;
     AddLog(ctx, "已刷新音频设备：输出 %d 个，输入 %d 个。",
         static_cast<int>(ctx.outputDevices->size()), static_cast<int>(ctx.inputDevices->size()));
+}
+
+void UiRefreshMonitors(UiContext& ctx)
+{
+    AppState& state = *ctx.state;
+    *ctx.monitors = EnumMonitors();
+    if (state.monitorIndex >= static_cast<int>(ctx.monitors->size()))
+        state.monitorIndex = -1;
+    AddLog(ctx, "已刷新显示器：%d 个。", static_cast<int>(ctx.monitors->size()));
 }
 
 void UiRefreshWindows(UiContext& ctx)
@@ -235,7 +256,33 @@ void UiDraw(UiContext& ctx)
     ImGui::Spacing();
     if (state.mode == 0)
     {
-        ImGui::TextDisabled("将录制主显示器全屏，鼠标指针可开关。");
+        // 显示器选择：-1 表示合并所有显示器（虚拟桌面）。
+        std::string preview = "所有显示器（合并）";
+        if (state.monitorIndex >= 0 &&
+            state.monitorIndex < static_cast<int>(ctx.monitors->size()))
+            preview = (*ctx.monitors)[state.monitorIndex].name;
+        ImGui::SetNextItemWidth(240.0f);
+        if (ImGui::BeginCombo("录制显示器", preview.c_str()))
+        {
+            const int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+            const int vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+            char allLabel[96] = {};
+            std::snprintf(allLabel, sizeof(allLabel), "所有显示器（合并）%dx%d", vw, vh);
+            if (ImGui::Selectable(allLabel, state.monitorIndex == -1))
+                state.monitorIndex = -1;
+            if (state.monitorIndex == -1) ImGui::SetItemDefaultFocus();
+            for (int i = 0; i < static_cast<int>(ctx.monitors->size()); ++i)
+            {
+                const bool selected = (state.monitorIndex == i);
+                if (ImGui::Selectable((*ctx.monitors)[i].name.c_str(), selected))
+                    state.monitorIndex = i;
+                if (selected) ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (Theme::GhostButton("刷新")) UiRefreshMonitors(ctx);
+        ImGui::TextDisabled("“所有显示器”会把多块屏幕合成一个画面；也可只录单块显示器。");
     }
     else if (state.mode == 1)
     {

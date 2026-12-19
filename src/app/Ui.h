@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "audio/AudioDevice.h"
+#include "capture/MonitorEnumerator.h"
 
 struct AppState;
 class LogSink;
@@ -24,8 +25,10 @@ struct UiContext
     std::vector<AudioDeviceInfo>* outputDevices = nullptr;
     std::vector<AudioDeviceInfo>* inputDevices = nullptr;
     std::vector<std::string>* windowTitles = nullptr;
+    std::vector<MonitorInfo>* monitors = nullptr;
 };
 
 void UiRefreshDevices(UiContext& ctx);
 void UiRefreshWindows(UiContext& ctx);
+void UiRefreshMonitors(UiContext& ctx);
 void UiDraw(UiContext& ctx);

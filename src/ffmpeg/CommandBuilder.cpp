@@ -48,7 +48,7 @@ std::string BuildVideoCommand(const RecorderConfig& cfg, const std::string& vide
     AppendArg(cmd, "-draw_mouse");
     AppendArg(cmd, cfg.drawMouse ? "1" : "0");
 
-    // 全屏与自定义区域都显式指定捕获范围；全屏用主显示器尺寸，避免误抓整个虚拟桌面。
+    // 全屏与自定义区域都显式指定捕获范围；全屏可为单个显示器或整个虚拟桌面。
     if (cfg.mode != RecorderConfig::Mode::Window)
     {
         AppendArg(cmd, "-offset_x");

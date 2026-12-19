@@ -12,6 +12,7 @@
 struct AppState
 {
     int  mode = 0; // 0=全屏 1=区域 2=窗口
+    int  monitorIndex = -1; // 全屏模式下：-1=所有显示器合并，>=0=指定显示器
     int  regionX = 0;
     int  regionY = 0;
     int  regionW = 1920;

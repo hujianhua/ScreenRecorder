@@ -20,6 +20,7 @@ add_executable(ScreenRecorder WIN32
     src/audio/AudioDevice.cpp
     src/audio/AudioMixer.cpp
     src/audio/WasapiCapture.cpp
+    src/capture/MonitorEnumerator.cpp
     src/capture/RegionSelector.cpp
     src/capture/WindowEnumerator.cpp
     src/ffmpeg/CommandBuilder.cpp
