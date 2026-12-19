@@ -293,7 +293,8 @@ void UiDraw(UiContext& ctx)
     ImGui::InputText("##FfmpegPath", state.ffmpegPath, IM_ARRAYSIZE(state.ffmpegPath));
     ImGui::SameLine();
     if (ImGui::Button("浏览...")) ChooseFfmpegFile(ctx);
-    const DWORD ffmpegAttr = GetFileAttributesA(state.ffmpegPath);
+    const std::wstring ffmpegWide = Utf8ToWide(state.ffmpegPath);
+    const DWORD ffmpegAttr = GetFileAttributesW(ffmpegWide.c_str());
     if (ffmpegAttr != INVALID_FILE_ATTRIBUTES && (ffmpegAttr & FILE_ATTRIBUTE_DIRECTORY) == 0)
         ImGui::TextColored(ImVec4(0.40f, 0.85f, 0.50f, 1.0f), "状态：已找到 ffmpeg");
     else

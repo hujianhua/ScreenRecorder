@@ -1,43 +1,48 @@
 #include "AppState.h"
 
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <ctime>
 #include <string>
 
+#include "common/StringUtil.h"
+
 namespace {
-// 判断指定路径是否为可用的普通文件。
-bool IsRegularFile(const char* path)
+// 判断指定 UTF-8 路径是否为可用的普通文件。
+bool IsRegularFile(const std::string& utf8Path)
 {
-    if (!path || path[0] == '\0') return false;
-    const DWORD attr = GetFileAttributesA(path);
+    if (utf8Path.empty()) return false;
+    const std::wstring wide = Utf8ToWide(utf8Path);
+    if (wide.empty()) return false;
+    const DWORD attr = GetFileAttributesW(wide.c_str());
     return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY) == 0;
 }
 
-// 在 PATH 中查找 ffmpeg.exe。
+// 在 PATH 中查找 ffmpeg.exe（宽字符 API，输出 UTF-8）。
 bool FindOnPath(char* out, size_t outSize)
 {
-    char* pathEnv = nullptr;
-    if (_dupenv_s(&pathEnv, nullptr, "PATH") != 0 || !pathEnv) return false;
-    const std::string path(pathEnv);
-    free(pathEnv);
+    const DWORD len = GetEnvironmentVariableW(L"PATH", nullptr, 0);
+    if (len == 0) return false;
+    std::wstring pathEnv(len, L'\0');
+    GetEnvironmentVariableW(L"PATH", &pathEnv[0], len);
+    if (pathEnv.size() && pathEnv.back() == L'\0') pathEnv.pop_back();
+
     size_t start = 0;
-    while (start < path.size())
+    while (start < pathEnv.size())
     {
-        const size_t end = path.find(';', start);
-        const std::string dir = path.substr(start, end == std::string::npos
-            ? std::string::npos : end - start);
+        const size_t end = pathEnv.find(L';', start);
+        const std::wstring dir = pathEnv.substr(start, end == std::wstring::npos
+            ? std::wstring::npos : end - start);
         if (!dir.empty())
         {
-            const std::string candidate = dir + "\\ffmpeg.exe";
-            if (IsRegularFile(candidate.c_str()))
+            const std::wstring candidate = dir + L"\\ffmpeg.exe";
+            if (IsRegularFile(WideToUtf8(candidate)))
             {
-                std::snprintf(out, outSize, "%s", candidate.c_str());
+                const std::string utf8 = WideToUtf8(candidate);
+                std::snprintf(out, outSize, "%s", utf8.c_str());
                 return true;
             }
         }
-        if (end == std::string::npos) break;
+        if (end == std::wstring::npos) break;
         start = end + 1;
     }
     return false;
@@ -47,15 +52,21 @@ bool FindOnPath(char* out, size_t outSize)
 AppState::AppState()
 {
     // 1) 便携版：优先使用与 ScreenRecorder.exe 同目录的 ffmpeg.exe。
-    char exePath[MAX_PATH] = {};
-    const DWORD exeLen = GetModuleFileNameA(nullptr, exePath, MAX_PATH);
+    std::wstring exePath(MAX_PATH, L'\0');
+    const DWORD exeLen = GetModuleFileNameW(nullptr, &exePath[0], MAX_PATH);
     if (exeLen > 0 && exeLen < MAX_PATH)
     {
-        char* slash = std::strrchr(exePath, '\\');
-        if (slash) *(slash + 1) = '\0';
-        const std::string bundled = std::string(exePath) + "ffmpeg.exe";
-        if (IsRegularFile(bundled.c_str()))
-            std::snprintf(ffmpegPath, sizeof(ffmpegPath), "%s", bundled.c_str());
+        exePath.resize(exeLen);
+        const size_t slash = exePath.find_last_of(L'\\');
+        if (slash != std::wstring::npos)
+        {
+            const std::wstring bundled = exePath.substr(0, slash + 1) + L"ffmpeg.exe";
+            if (IsRegularFile(WideToUtf8(bundled)))
+            {
+                const std::string utf8 = WideToUtf8(bundled);
+                std::snprintf(ffmpegPath, sizeof(ffmpegPath), "%s", utf8.c_str());
+            }
+        }
     }
 
     // 2) 系统 PATH。
@@ -83,14 +94,24 @@ AppState::AppState()
     if (ffmpegPath[0] == '\0')
         std::snprintf(ffmpegPath, sizeof(ffmpegPath), "ffmpeg.exe");
 
-    char profile[MAX_PATH] = {};
-    GetEnvironmentVariableA("USERPROFILE", profile, MAX_PATH);
+    // USERPROFILE 同样用宽字符 API，避免中文用户名乱码。
+    std::string profile;
+    const DWORD profileLen = GetEnvironmentVariableW(L"USERPROFILE", nullptr, 0);
+    if (profileLen > 0)
+    {
+        std::wstring profileWide(profileLen, L'\0');
+        GetEnvironmentVariableW(L"USERPROFILE", &profileWide[0], profileLen);
+        if (profileWide.size() && profileWide.back() == L'\0') profileWide.pop_back();
+        profile = WideToUtf8(profileWide);
+    }
+    if (profile.empty()) profile = "C:\\Users\\hujia";
+
     std::time_t now = std::time(nullptr);
     std::tm tm = {};
     localtime_s(&tm, &now);
     std::snprintf(outputPath, sizeof(outputPath),
         "%s\\Desktop\\recording_%04d%02d%02d_%02d%02d%02d.mp4",
-        profile[0] ? profile : "C:\\Users\\hujia",
+        profile.c_str(),
         tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday,
         tm.tm_hour, tm.tm_min, tm.tm_sec);
 }

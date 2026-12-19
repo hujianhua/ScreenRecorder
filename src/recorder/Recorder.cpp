@@ -5,6 +5,7 @@
 
 #include "audio/AudioMixer.h"
 #include "audio/WasapiCapture.h"
+#include "common/StringUtil.h"
 #include "ffmpeg/CommandBuilder.h"
 
 // ---------------- 音频引擎（系统环回 + 麦克风 → 混音管道） ----------------
@@ -54,7 +55,8 @@ bool Recorder::Start(const RecorderConfig& cfg)
 {
     if (running.load()) return false;
 
-    DWORD attr = GetFileAttributesA(cfg.ffmpegPath.c_str());
+    const std::wstring ffmpegWide = Utf8ToWide(cfg.ffmpegPath);
+    const DWORD attr = GetFileAttributesW(ffmpegWide.c_str());
     if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY))
     {
         log.Push("[错误] 找不到 ffmpeg：" + cfg.ffmpegPath);
@@ -76,7 +78,7 @@ bool Recorder::Start(const RecorderConfig& cfg)
     SetHandleInformation(hStdinWrite, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(hStderrRead, HANDLE_FLAG_INHERIT, 0);
 
-    STARTUPINFOA si = {};
+    STARTUPINFOW si = {};
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
     si.hStdInput = stdinRead;
@@ -85,11 +87,12 @@ bool Recorder::Start(const RecorderConfig& cfg)
     si.wShowWindow = SW_HIDE;
 
     PROCESS_INFORMATION pi = {};
-    std::string cmd = BuildFfmpegCommand(cfg);
-    std::vector<char> mutableCmd(cmd.begin(), cmd.end());
-    mutableCmd.push_back('\0');
+    // BuildFfmpegCommand 输出 UTF-8；CreateProcessW 需要 UTF-16 命令行。
+    const std::wstring cmdWide = Utf8ToWide(BuildFfmpegCommand(cfg));
+    std::vector<wchar_t> mutableCmd(cmdWide.begin(), cmdWide.end());
+    mutableCmd.push_back(L'\0');
 
-    BOOL created = CreateProcessA(cfg.ffmpegPath.c_str(), mutableCmd.data(), nullptr, nullptr,
+    BOOL created = CreateProcessW(ffmpegWide.c_str(), mutableCmd.data(), nullptr, nullptr,
         TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
     CloseHandle(stdinRead);
     CloseHandle(stderrWrite);
