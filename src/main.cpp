@@ -48,6 +48,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
     io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\msyh.ttc", 18.0f, &fontCfg,
         io.Fonts->GetGlyphRangesChineseSimplifiedCommon());
 
+    // 等宽字体用于 HUD 读数；缺失时回退到默认字体。
+    ImFont* monoFont = io.Fonts->AddFontFromFileTTF("C:\\Windows\\Fonts\\consola.ttf", 17.0f);
+    if (!monoFont) monoFont = io.Fonts->Fonts[0];
+    Theme::SetMonoFont(monoFont);
+
     ImGui_ImplWin32_Init(window.Handle());
     ImGui_ImplDX11_Init(window.Device(), window.Context());
 

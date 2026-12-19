@@ -173,6 +173,7 @@ void UiDraw(UiContext& ctx)
 {
     AppState& state = *ctx.state;
     PumpLogs(ctx);
+    const bool running = ctx.recorder->IsRunning();
 
     // 主面板始终铺满 Win32 客户区，随外层窗口缩放。
     const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
@@ -182,6 +183,7 @@ void UiDraw(UiContext& ctx)
         ImGuiWindowFlags_MenuBar | ImGuiWindowFlags_NoCollapse |
         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoTitleBar |
         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+    Theme::DrawBackdrop();
 
     if (ImGui::BeginMenuBar())
     {
@@ -202,13 +204,13 @@ void UiDraw(UiContext& ctx)
         }
         ImGui::EndMenuBar();
     }
+    Theme::TopStatus("SCREEN RECORDER // CAPTURE CONSOLE", running ? "[ REC ]" : "[ IDLE ]");
 
     // 控制区约束在左侧固定宽度内，右侧留给日志面板，避免控件被浮动面板遮挡。
     const float controlWidth = std::clamp(displaySize.x * 0.42f, 400.0f, 560.0f);
     // 预留底部操作区高度，避免按钮被滚动区域裁剪。
     ImGui::BeginChild("Controls", ImVec2(controlWidth, -72.0f), false);
 
-    const bool running = ctx.recorder->IsRunning();
     if (running) ImGui::BeginDisabled();
 
     Theme::SectionHeader("采集范围");
@@ -304,7 +306,7 @@ void UiDraw(UiContext& ctx)
     if (running) ImGui::EndDisabled();
     ImGui::EndChild();
 
-    ImGui::Separator();
+    Theme::Divider();
     if (!running)
     {
         if (Theme::PrimaryButton("开始录制", ImVec2(150, 40))) StartRecording(ctx);
@@ -313,7 +315,9 @@ void UiDraw(UiContext& ctx)
     {
         if (Theme::DangerButton("停止录制", ImVec2(150, 40))) ctx.recorder->Stop();
         ImGui::SameLine();
-        ImGui::Text("录制中：%.1f 秒", ctx.recorder->ElapsedSeconds());
+        ImGui::PushFont(Theme::MonoFont());
+        ImGui::TextColored(ImVec4(1.0f, 0.42f, 0.44f, 1.0f), "T+%.1fs", ctx.recorder->ElapsedSeconds());
+        ImGui::PopFont();
     }
     ImGui::SameLine();
     ImGui::TextDisabled("输出：%s", state.outputPath);

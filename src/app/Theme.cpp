@@ -1,28 +1,78 @@
 #include "Theme.h"
 
 namespace {
-// 强调色（蓝紫）与语义色（绿/红/橙）。
-const ImVec4 kAccent      (0.35f, 0.58f, 0.98f, 1.0f);
-const ImVec4 kSuccess     (0.20f, 0.72f, 0.45f, 1.0f);
-const ImVec4 kSuccessHover(0.24f, 0.82f, 0.52f, 1.0f);
-const ImVec4 kSuccessActive(0.16f, 0.62f, 0.38f, 1.0f);
-const ImVec4 kDanger      (0.82f, 0.28f, 0.30f, 1.0f);
-const ImVec4 kDangerHover (0.92f, 0.35f, 0.37f, 1.0f);
-const ImVec4 kDangerActive(0.72f, 0.22f, 0.24f, 1.0f);
-const ImVec4 kGhost       (0.20f, 0.24f, 0.31f, 1.0f);
-const ImVec4 kGhostHover  (0.26f, 0.31f, 0.40f, 1.0f);
-const ImVec4 kGhostActive (0.31f, 0.37f, 0.47f, 1.0f);
-const ImVec4 kWarn        (1.00f, 0.68f, 0.28f, 1.0f);
+// HUD 信号色体系：青蓝主色 + 绿/红/橙语义色。
+const ImVec4 kAccent       (0.20f, 0.86f, 0.94f, 1.0f);
+const ImVec4 kAccentDim    (0.10f, 0.42f, 0.50f, 1.0f);
+const ImVec4 kSuccess      (0.36f, 0.92f, 0.66f, 1.0f);
+const ImVec4 kDanger       (1.00f, 0.42f, 0.44f, 1.0f);
+const ImVec4 kWarn         (1.00f, 0.74f, 0.34f, 1.0f);
+const ImVec4 kInk          (0.02f, 0.05f, 0.07f, 1.0f);
+const ImVec4 kText         (0.86f, 0.95f, 0.97f, 1.0f);
+const ImVec4 kTextMuted    (0.48f, 0.63f, 0.67f, 1.0f);
+const ImVec4 kPanel        (0.045f, 0.085f, 0.105f, 1.0f);
+const ImVec4 kPanelRaised  (0.065f, 0.115f, 0.140f, 1.0f);
+const ImVec4 kGrid         (0.18f, 0.48f, 0.54f, 0.10f);
+const ImVec4 kBorder       (0.12f, 0.30f, 0.34f, 1.0f);
 
-bool ColoredButton(const char* label, const ImVec2& size,
-    const ImVec4& normal, const ImVec4& hovered, const ImVec4& active)
+ImFont* gMonoFont = nullptr;
+
+ImU32 Col(const ImVec4& c, float alphaScale = 1.0f)
 {
-    ImGui::PushStyleColor(ImGuiCol_Button, normal);
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hovered);
-    ImGui::PushStyleColor(ImGuiCol_ButtonActive, active);
-    const bool clicked = ImGui::Button(label, size);
-    ImGui::PopStyleColor(3);
-    return clicked;
+    const float a = c.w * ImGui::GetStyle().Alpha * alphaScale;
+    return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, a));
+}
+
+ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t)
+{
+    return ImVec4(a.x + (b.x - a.x) * t,
+                  a.y + (b.y - a.y) * t,
+                  a.z + (b.z - a.z) * t,
+                  a.w + (b.w - a.w) * t);
+}
+
+bool HudButton(const char* label, const ImVec2& size, const ImVec4& accent, bool filled)
+{
+    ImGuiStyle& style = ImGui::GetStyle();
+    const ImVec2 textSize = ImGui::CalcTextSize(label);
+    const float defaultW = textSize.x + style.FramePadding.x * 2.0f + 18.0f;
+    const float defaultH = textSize.y + style.FramePadding.y * 2.0f;
+    const ImVec2 buttonSize(size.x > 0.0f ? size.x : defaultW,
+                            size.y > 0.0f ? size.y : defaultH);
+
+    ImGui::InvisibleButton(label, buttonSize);
+    const bool hovered = ImGui::IsItemHovered();
+    const bool held = ImGui::IsItemActive();
+    const bool pressed = ImGui::IsItemClicked();
+
+    const ImVec2 a = ImGui::GetItemRectMin();
+    const ImVec2 b = ImGui::GetItemRectMax();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    ImVec4 bg = filled ? accent : kPanel;
+    if (held)         bg = filled ? Mix(accent, kInk, 0.30f) : Mix(kPanel, accent, 0.30f);
+    else if (hovered) bg = filled ? Mix(accent, kText, 0.16f) : Mix(kPanel, accent, 0.18f);
+
+    dl->AddRectFilled(a, b, Col(bg), 3.0f);
+    dl->AddRect(a, b, Col(accent, hovered || held ? 1.0f : 0.78f), 3.0f, 0, 1.0f);
+
+    // 四角定位标记，替代传统按钮的阴影和渐变。
+    const float k = 9.0f;
+    const ImU32 corner = Col(accent);
+    dl->AddLine(a, ImVec2(a.x + k, a.y), corner, 2.0f);
+    dl->AddLine(a, ImVec2(a.x, a.y + k), corner, 2.0f);
+    dl->AddLine(ImVec2(b.x, a.y), ImVec2(b.x - k, a.y), corner, 2.0f);
+    dl->AddLine(ImVec2(b.x, a.y), ImVec2(b.x, a.y + k), corner, 2.0f);
+    dl->AddLine(ImVec2(a.x, b.y), ImVec2(a.x + k, b.y), corner, 2.0f);
+    dl->AddLine(ImVec2(a.x, b.y), ImVec2(a.x, b.y - k), corner, 2.0f);
+    dl->AddLine(b, ImVec2(b.x - k, b.y), corner, 2.0f);
+    dl->AddLine(b, ImVec2(b.x, b.y - k), corner, 2.0f);
+
+    const ImVec2 textPos(
+        a.x + (b.x - a.x - textSize.x) * 0.5f,
+        a.y + (b.y - a.y - textSize.y) * 0.5f);
+    dl->AddText(textPos, Col(filled ? kInk : kText), label);
+    return pressed;
 }
 } // namespace
 
@@ -30,112 +80,188 @@ void Theme::Apply()
 {
     ImGuiStyle& style = ImGui::GetStyle();
 
-    // 圆角：窗口、面板、控件、滑块、滚动条、弹窗统一圆润化。
-    style.WindowRounding      = 12.0f;
-    style.ChildRounding       = 8.0f;
-    style.FrameRounding       = 8.0f;
-    style.GrabRounding        = 8.0f;
-    style.ScrollbarRounding   = 8.0f;
-    style.PopupRounding       = 8.0f;
-    style.TabRounding         = 6.0f;
+    // 硬朗轮廓：小圆角、细边框、紧凑间距。
+    style.WindowRounding      = 4.0f;
+    style.ChildRounding       = 3.0f;
+    style.FrameRounding       = 3.0f;
+    style.GrabRounding        = 1.0f;
+    style.ScrollbarRounding   = 2.0f;
+    style.PopupRounding       = 4.0f;
+    style.TabRounding         = 2.0f;
     style.WindowBorderSize    = 1.0f;
-    style.FrameBorderSize     = 0.0f;
+    style.FrameBorderSize     = 1.0f;
 
-    // 间距：增加留白，控件更高更舒展。
-    style.WindowPadding       = ImVec2(18.0f, 16.0f);
-    style.FramePadding        = ImVec2(10.0f, 7.0f);
-    style.ItemSpacing         = ImVec2(10.0f, 8.0f);
-    style.ItemInnerSpacing    = ImVec2(8.0f, 6.0f);
-    style.ScrollbarSize       = 12.0f;
-    style.GrabMinSize         = 14.0f;
+    style.WindowPadding       = ImVec2(18.0f, 14.0f);
+    style.FramePadding        = ImVec2(9.0f, 6.0f);
+    style.ItemSpacing         = ImVec2(10.0f, 7.0f);
+    style.ItemInnerSpacing    = ImVec2(8.0f, 5.0f);
+    style.ScrollbarSize       = 10.0f;
+    style.GrabMinSize         = 12.0f;
 
     ImVec4* c = style.Colors;
-    c[ImGuiCol_Text]              = ImVec4(0.92f, 0.94f, 0.97f, 1.00f);
-    c[ImGuiCol_TextDisabled]      = ImVec4(0.56f, 0.59f, 0.65f, 1.00f);
-    c[ImGuiCol_WindowBg]          = ImVec4(0.10f, 0.12f, 0.15f, 1.00f);
-    c[ImGuiCol_ChildBg]           = ImVec4(0.08f, 0.09f, 0.12f, 1.00f);
-    c[ImGuiCol_PopupBg]           = ImVec4(0.12f, 0.14f, 0.18f, 1.00f);
-    c[ImGuiCol_Border]            = ImVec4(0.27f, 0.30f, 0.37f, 1.00f);
-    c[ImGuiCol_BorderShadow]      = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-    c[ImGuiCol_FrameBg]           = ImVec4(0.16f, 0.18f, 0.23f, 1.00f);
-    c[ImGuiCol_FrameBgHovered]    = ImVec4(0.22f, 0.25f, 0.31f, 1.00f);
-    c[ImGuiCol_FrameBgActive]     = ImVec4(0.27f, 0.31f, 0.38f, 1.00f);
-    c[ImGuiCol_TitleBg]           = ImVec4(0.12f, 0.14f, 0.18f, 1.00f);
-    c[ImGuiCol_TitleBgActive]     = ImVec4(0.17f, 0.20f, 0.26f, 1.00f);
-    c[ImGuiCol_TitleBgCollapsed]  = ImVec4(0.10f, 0.12f, 0.15f, 1.00f);
-    c[ImGuiCol_MenuBarBg]         = ImVec4(0.13f, 0.15f, 0.19f, 1.00f);
-    c[ImGuiCol_ScrollbarBg]       = ImVec4(0.08f, 0.09f, 0.12f, 1.00f);
-    c[ImGuiCol_ScrollbarGrab]     = ImVec4(0.28f, 0.32f, 0.39f, 1.00f);
-    c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.36f, 0.41f, 0.50f, 1.00f);
-    c[ImGuiCol_ScrollbarGrabActive]  = ImVec4(0.43f, 0.49f, 0.59f, 1.00f);
-    c[ImGuiCol_CheckMark]         = kAccent;
-    c[ImGuiCol_SliderGrab]        = kAccent;
-    c[ImGuiCol_SliderGrabActive]  = ImVec4(0.50f, 0.70f, 1.00f, 1.00f);
-    c[ImGuiCol_Button]            = kGhost;
-    c[ImGuiCol_ButtonHovered]     = kGhostHover;
-    c[ImGuiCol_ButtonActive]      = kGhostActive;
-    c[ImGuiCol_Header]            = ImVec4(0.20f, 0.29f, 0.43f, 1.00f);
-    c[ImGuiCol_HeaderHovered]     = ImVec4(0.26f, 0.37f, 0.54f, 1.00f);
-    c[ImGuiCol_HeaderActive]      = ImVec4(0.31f, 0.44f, 0.63f, 1.00f);
-    c[ImGuiCol_Separator]         = ImVec4(0.28f, 0.31f, 0.38f, 1.00f);
-    c[ImGuiCol_SeparatorHovered]  = ImVec4(0.38f, 0.42f, 0.51f, 1.00f);
-    c[ImGuiCol_SeparatorActive]   = kAccent;
-    c[ImGuiCol_ResizeGrip]        = ImVec4(0.28f, 0.32f, 0.39f, 0.60f);
-    c[ImGuiCol_ResizeGripHovered] = kAccent;
-    c[ImGuiCol_ResizeGripActive]  = ImVec4(0.50f, 0.70f, 1.00f, 1.00f);
-    c[ImGuiCol_Tab]               = ImVec4(0.17f, 0.20f, 0.25f, 1.00f);
-    c[ImGuiCol_TabHovered]        = kGhostHover;
-    c[ImGuiCol_TabSelected]       = ImVec4(0.26f, 0.38f, 0.55f, 1.00f);
-    c[ImGuiCol_TabDimmed]         = ImVec4(0.13f, 0.15f, 0.19f, 1.00f);
-    c[ImGuiCol_TabDimmedSelected] = ImVec4(0.21f, 0.29f, 0.41f, 1.00f);
-    c[ImGuiCol_TextSelectedBg]    = ImVec4(0.22f, 0.40f, 0.68f, 0.45f);
-    c[ImGuiCol_NavHighlight]      = kAccent;
-    c[ImGuiCol_NavWindowingHighlight] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
-    c[ImGuiCol_NavWindowingDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.20f);
-    c[ImGuiCol_ModalWindowDimBg]  = ImVec4(0.80f, 0.80f, 0.80f, 0.35f);
+    c[ImGuiCol_Text]                 = kText;
+    c[ImGuiCol_TextDisabled]         = kTextMuted;
+    c[ImGuiCol_WindowBg]             = ImVec4(0.025f, 0.045f, 0.060f, 1.0f);
+    c[ImGuiCol_ChildBg]              = ImVec4(0.035f, 0.065f, 0.082f, 1.0f);
+    c[ImGuiCol_PopupBg]              = ImVec4(0.040f, 0.075f, 0.095f, 1.0f);
+    c[ImGuiCol_Border]               = kBorder;
+    c[ImGuiCol_BorderShadow]         = ImVec4(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_FrameBg]              = kPanel;
+    c[ImGuiCol_FrameBgHovered]       = kPanelRaised;
+    c[ImGuiCol_FrameBgActive]        = Mix(kPanelRaised, kAccent, 0.18f);
+    c[ImGuiCol_TitleBg]              = kPanel;
+    c[ImGuiCol_TitleBgActive]        = kPanelRaised;
+    c[ImGuiCol_TitleBgCollapsed]     = kPanel;
+    c[ImGuiCol_MenuBarBg]            = kPanel;
+    c[ImGuiCol_ScrollbarBg]          = ImVec4(0.025f, 0.045f, 0.060f, 1.0f);
+    c[ImGuiCol_ScrollbarGrab]        = kAccentDim;
+    c[ImGuiCol_ScrollbarGrabHovered] = Mix(kAccentDim, kAccent, 0.45f);
+    c[ImGuiCol_ScrollbarGrabActive]  = kAccent;
+    c[ImGuiCol_CheckMark]            = kAccent;
+    c[ImGuiCol_SliderGrab]           = kAccentDim;
+    c[ImGuiCol_SliderGrabActive]     = kAccent;
+    c[ImGuiCol_Button]               = kPanel;
+    c[ImGuiCol_ButtonHovered]        = kPanelRaised;
+    c[ImGuiCol_ButtonActive]         = Mix(kPanelRaised, kAccent, 0.20f);
+    c[ImGuiCol_Header]               = ImVec4(0.06f, 0.17f, 0.20f, 1.0f);
+    c[ImGuiCol_HeaderHovered]        = ImVec4(0.08f, 0.24f, 0.28f, 1.0f);
+    c[ImGuiCol_HeaderActive]         = ImVec4(0.10f, 0.32f, 0.36f, 1.0f);
+    c[ImGuiCol_Separator]            = kBorder;
+    c[ImGuiCol_SeparatorHovered]     = kAccentDim;
+    c[ImGuiCol_SeparatorActive]      = kAccent;
+    c[ImGuiCol_ResizeGrip]           = kAccentDim;
+    c[ImGuiCol_ResizeGripHovered]    = kAccent;
+    c[ImGuiCol_ResizeGripActive]     = kAccent;
+    c[ImGuiCol_Tab]                  = kPanel;
+    c[ImGuiCol_TabHovered]           = kPanelRaised;
+    c[ImGuiCol_TabSelected]          = ImVec4(0.08f, 0.24f, 0.28f, 1.0f);
+    c[ImGuiCol_TabDimmed]            = ImVec4(0.035f, 0.065f, 0.082f, 1.0f);
+    c[ImGuiCol_TabDimmedSelected]    = ImVec4(0.06f, 0.17f, 0.20f, 1.0f);
+    c[ImGuiCol_TextSelectedBg]       = ImVec4(0.12f, 0.42f, 0.48f, 0.45f);
+    c[ImGuiCol_NavHighlight]         = kAccent;
+    c[ImGuiCol_NavWindowingHighlight] = ImVec4(0.86f, 0.95f, 0.97f, 0.70f);
+    c[ImGuiCol_NavWindowingDimBg]    = ImVec4(0.02f, 0.05f, 0.07f, 0.60f);
+    c[ImGuiCol_ModalWindowDimBg]     = ImVec4(0.02f, 0.05f, 0.07f, 0.72f);
+}
+
+void Theme::SetMonoFont(ImFont* font)
+{
+    gMonoFont = font;
+}
+
+ImFont* Theme::MonoFont()
+{
+    return gMonoFont ? gMonoFont : ImGui::GetFont();
+}
+
+void Theme::DrawBackdrop()
+{
+    const ImVec2 p = ImGui::GetWindowPos();
+    const ImVec2 s = ImGui::GetWindowSize();
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    const float step = 32.0f;
+    const ImU32 grid = Col(kGrid);
+    for (float x = p.x; x <= p.x + s.x; x += step)
+        dl->AddLine(ImVec2(x, p.y), ImVec2(x, p.y + s.y), grid, 1.0f);
+    for (float y = p.y; y <= p.y + s.y; y += step)
+        dl->AddLine(ImVec2(p.x, y), ImVec2(p.x + s.x, y), grid, 1.0f);
+
+    const float inset = 7.0f;
+    const float k = 18.0f;
+    const ImU32 mark = Col(kAccent, 0.55f);
+    const ImVec2 a(p.x + inset, p.y + inset);
+    const ImVec2 b(p.x + s.x - inset, p.y + s.y - inset);
+    dl->AddLine(a, ImVec2(a.x + k, a.y), mark, 1.5f);
+    dl->AddLine(a, ImVec2(a.x, a.y + k), mark, 1.5f);
+    dl->AddLine(ImVec2(b.x, a.y), ImVec2(b.x - k, a.y), mark, 1.5f);
+    dl->AddLine(ImVec2(b.x, a.y), ImVec2(b.x, a.y + k), mark, 1.5f);
+    dl->AddLine(ImVec2(a.x, b.y), ImVec2(a.x + k, b.y), mark, 1.5f);
+    dl->AddLine(ImVec2(a.x, b.y), ImVec2(a.x, b.y - k), mark, 1.5f);
+    dl->AddLine(b, ImVec2(b.x - k, b.y), mark, 1.5f);
+    dl->AddLine(b, ImVec2(b.x, b.y - k), mark, 1.5f);
+}
+
+void Theme::TopStatus(const char* title, const char* state)
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    const float h = ImGui::GetTextLineHeight() + 14.0f;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+
+    dl->AddRectFilled(pos, ImVec2(pos.x + avail, pos.y + h), Col(kPanel), 3.0f);
+    dl->AddRect(pos, ImVec2(pos.x + avail, pos.y + h), Col(kBorder), 3.0f, 0, 1.0f);
+    dl->AddLine(ImVec2(pos.x, pos.y + h - 1.0f), ImVec2(pos.x + avail, pos.y + h - 1.0f), Col(kAccent), 1.0f);
+
+    ImFont* font = MonoFont();
+    const bool pushed = font && font != ImGui::GetFont();
+    if (pushed) ImGui::PushFont(font);
+    const ImVec2 stateSize = ImGui::CalcTextSize(state);
+    dl->AddText(ImVec2(pos.x + 10.0f, pos.y + 7.0f), Col(kText), title);
+    dl->AddText(ImVec2(pos.x + avail - stateSize.x - 10.0f, pos.y + 7.0f), Col(kAccent), state);
+    if (pushed) ImGui::PopFont();
+
+    ImGui::Dummy(ImVec2(0.0f, h + 6.0f));
+}
+
+void Theme::Divider()
+{
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float avail = ImGui::GetContentRegionAvail().x;
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddLine(pos, ImVec2(pos.x + avail, pos.y), Col(kBorder), 1.0f);
+    dl->AddLine(pos, ImVec2(pos.x + 48.0f, pos.y), Col(kAccent), 2.0f);
+    ImGui::Dummy(ImVec2(0.0f, 6.0f));
 }
 
 void Theme::SectionHeader(const char* title)
 {
-    ImVec2 pos = ImGui::GetCursorScreenPos();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float h = ImGui::GetTextLineHeight();
-
-    // 左侧圆角强调竖条。
+    const float avail = ImGui::GetContentRegionAvail().x;
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    const ImU32 accent = ImGui::ColorConvertFloat4ToU32(kAccent);
-    dl->AddRectFilled(ImVec2(pos.x, pos.y + 1.0f), ImVec2(pos.x + 4.0f, pos.y + h - 1.0f), accent, 2.0f);
 
-    ImGui::SetCursorScreenPos(ImVec2(pos.x + 12.0f, pos.y));
-    ImGui::TextUnformatted(title);
-    ImGui::Separator();
+    dl->AddRectFilled(ImVec2(pos.x, pos.y + 2.0f), ImVec2(pos.x + 7.0f, pos.y + h - 2.0f), Col(kAccent), 1.0f);
+    dl->AddText(ImVec2(pos.x + 16.0f, pos.y), Col(kText), title);
+
+    const float lineY = pos.y + h + 3.0f;
+    dl->AddLine(ImVec2(pos.x, lineY), ImVec2(pos.x + avail, lineY), Col(kBorder), 1.0f);
+    dl->AddLine(ImVec2(pos.x, lineY), ImVec2(pos.x + 42.0f, lineY), Col(kAccent), 2.0f);
+
+    ImGui::Dummy(ImVec2(0.0f, h + 8.0f));
 }
 
 bool Theme::PrimaryButton(const char* label, const ImVec2& size)
 {
-    return ColoredButton(label, size, kSuccess, kSuccessHover, kSuccessActive);
+    return HudButton(label, size, kAccent, true);
 }
 
 bool Theme::DangerButton(const char* label, const ImVec2& size)
 {
-    return ColoredButton(label, size, kDanger, kDangerHover, kDangerActive);
+    return HudButton(label, size, kDanger, false);
 }
 
 bool Theme::GhostButton(const char* label, const ImVec2& size)
 {
-    return ColoredButton(label, size, kGhost, kGhostHover, kGhostActive);
+    return HudButton(label, size, kAccentDim, false);
 }
 
 void Theme::StatusText(bool ok, const char* text)
 {
-    ImVec2 pos = ImGui::GetCursorScreenPos();
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
     const float h = ImGui::GetTextLineHeight();
     const ImVec4 color = ok ? kSuccess : kWarn;
-    const float radius = 4.0f;
-
+    const float r = 5.0f;
+    const ImVec2 center(pos.x + r, pos.y + h * 0.5f);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddCircleFilled(ImVec2(pos.x + radius, pos.y + h * 0.5f), radius,
-        ImGui::ColorConvertFloat4ToU32(color));
 
-    ImGui::SetCursorScreenPos(ImVec2(pos.x + 14.0f, pos.y));
+    dl->AddQuadFilled(
+        ImVec2(center.x, center.y - r),
+        ImVec2(center.x + r, center.y),
+        ImVec2(center.x, center.y + r),
+        ImVec2(center.x - r, center.y),
+        Col(color));
+
+    ImGui::SetCursorScreenPos(ImVec2(pos.x + 16.0f, pos.y));
     ImGui::TextColored(color, "%s", text);
 }

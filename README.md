@@ -9,12 +9,13 @@ Windows 平台的轻量级录屏工具。使用 Dear ImGui 绘制界面，ffmpeg
 - MP4 / H.264 视频 + AAC 音频，`+faststart` 便于直接分享
 - 可调帧率（10–60）、CRF 画质、鼠标指针显示开关
 - 录制计时、ffmpeg 实时日志、录制期间锁定设置项
+- HUD 仪表风格界面：低对比度网格、青蓝信号色、等宽状态读数与描边式控制按钮
 
 ## 技术栈
 
 | 层次 | 实现 |
 | --- | --- |
-| 界面 | Dear ImGui + Win32 + DirectX 11 |
+| 界面 | Dear ImGui + Win32 + DirectX 11（HUD 仪表主题） |
 | 视频 | ffmpeg `gdigrab` 采集 + `libx264` 编码 |
 | 音频 | WASAPI 环回/麦克风采集，C++ 混音为 s16le 经管道送入 ffmpeg |
 | 构建 | C++17 / MSVC 2022 / CMake 3.20+ |
