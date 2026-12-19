@@ -154,13 +154,19 @@ void StartRecording(UiContext& ctx)
 
     if (state.mode == 2)
     {
-        if (ctx.windowTitles->empty() || state.windowIndex < 0 ||
-            state.windowIndex >= static_cast<int>(ctx.windowTitles->size()))
+        if (!ctx.windows || ctx.windows->empty() || state.windowIndex < 0 ||
+            state.windowIndex >= static_cast<int>(ctx.windows->size()))
         {
             AddLog(ctx, "请先选择要录制的窗口。");
             return;
         }
-        cfg.windowTitle = (*ctx.windowTitles)[state.windowIndex];
+        const WindowInfo& target = (*ctx.windows)[state.windowIndex];
+        if (!IsWindow(target.hwnd))
+        {
+            AddLog(ctx, "目标窗口已关闭，请刷新窗口列表后重试。");
+            return;
+        }
+        cfg.window = target.hwnd;
     }
 
     if (state.outputPath[0] == '\0')
@@ -197,9 +203,9 @@ void UiRefreshMonitors(UiContext& ctx)
 void UiRefreshWindows(UiContext& ctx)
 {
     AppState& state = *ctx.state;
-    *ctx.windowTitles = EnumTopLevelWindowTitles();
-    if (state.windowIndex >= static_cast<int>(ctx.windowTitles->size())) state.windowIndex = 0;
-    AddLog(ctx, "已刷新窗口列表：%d 个。", static_cast<int>(ctx.windowTitles->size()));
+    *ctx.windows = EnumCapturableWindows();
+    if (state.windowIndex >= static_cast<int>(ctx.windows->size())) state.windowIndex = 0;
+    AddLog(ctx, "已刷新窗口列表：%d 个。", static_cast<int>(ctx.windows->size()));
 }
 
 void UiDraw(UiContext& ctx)
@@ -313,15 +319,22 @@ void UiDraw(UiContext& ctx)
     }
     else
     {
-        const char* preview = (!ctx.windowTitles->empty() && state.windowIndex >= 0 &&
-            state.windowIndex < static_cast<int>(ctx.windowTitles->size()))
-            ? (*ctx.windowTitles)[state.windowIndex].c_str() : "";
-        if (ImGui::BeginCombo("窗口标题", preview))
+        // 每个条目携带窗口句柄与客户区尺寸；同名窗口（如 Electron 应用）以尺寸区分。
+        auto windowLabel = [](const WindowInfo& w)
         {
-            for (int i = 0; i < static_cast<int>(ctx.windowTitles->size()); ++i)
+            return w.title + "  (" + std::to_string(w.width) + "×" + std::to_string(w.height) + ")";
+        };
+        const bool hasSelection = !ctx.windows->empty() && state.windowIndex >= 0 &&
+            state.windowIndex < static_cast<int>(ctx.windows->size());
+        const std::string preview = hasSelection ? windowLabel((*ctx.windows)[state.windowIndex]) : "";
+        ImGui::SetNextItemWidth(270.0f);
+        if (ImGui::BeginCombo("窗口", preview.c_str()))
+        {
+            for (int i = 0; i < static_cast<int>(ctx.windows->size()); ++i)
             {
-                bool selected = (i == state.windowIndex);
-                if (ImGui::Selectable((*ctx.windowTitles)[i].c_str(), selected))
+                const std::string label = windowLabel((*ctx.windows)[i]);
+                const bool selected = (i == state.windowIndex);
+                if (ImGui::Selectable(label.c_str(), selected))
                     state.windowIndex = i;
                 if (selected) ImGui::SetItemDefaultFocus();
             }
@@ -329,7 +342,7 @@ void UiDraw(UiContext& ctx)
         }
         ImGui::SameLine();
         if (Theme::GhostButton("刷新")) UiRefreshWindows(ctx);
-        ImGui::TextDisabled("部分 UWP/游戏窗口可能无法通过 GDI 捕获。");
+        ImGui::TextDisabled("按窗口句柄抓客户区，被遮挡也能录；最小化时会自动还原。");
     }
 
     ImGui::Spacing();

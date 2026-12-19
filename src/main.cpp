@@ -62,7 +62,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
 
     std::vector<AudioDeviceInfo> outputDevices;
     std::vector<AudioDeviceInfo> inputDevices;
-    std::vector<std::string> windowTitles;
+    std::vector<WindowInfo> windows;
     std::vector<MonitorInfo> monitors;
 
     UiContext ctx;
@@ -72,7 +72,7 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int nCmdShow)
     ctx.hwnd = window.Handle();
     ctx.outputDevices = &outputDevices;
     ctx.inputDevices = &inputDevices;
-    ctx.windowTitles = &windowTitles;
+    ctx.windows = &windows;
     ctx.monitors = &monitors;
 
     UiRefreshDevices(ctx);

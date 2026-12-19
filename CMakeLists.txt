@@ -47,6 +47,7 @@ target_include_directories(ScreenRecorder PRIVATE
 target_link_libraries(ScreenRecorder PRIVATE
     d3d11.lib
     dxgi.lib
+    dwmapi.lib
     comdlg32.lib
     ole32.lib
     propsys.lib

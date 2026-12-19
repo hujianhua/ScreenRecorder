@@ -59,16 +59,53 @@ std::string BuildVideoCommand(const RecorderConfig& cfg, const std::string& vide
         AppendArg(cmd, std::to_string(cfg.regionW) + "x" + std::to_string(cfg.regionH));
     }
 
-    std::string input = (cfg.mode == RecorderConfig::Mode::Window)
-        ? "title=" + cfg.windowTitle : "desktop";
     AppendArg(cmd, "-i");
-    AppendArg(cmd, input);
+    AppendArg(cmd, "desktop");
 
     AppendArg(cmd, "-vf");
     AppendArg(cmd, "scale=trunc(iw/2)*2:trunc(ih/2)*2");
     AppendArg(cmd, "-map");
     AppendArg(cmd, "0:v:0");
 
+    AppendArg(cmd, "-c:v");
+    AppendArg(cmd, "libx264");
+    AppendArg(cmd, "-preset");
+    AppendArg(cmd, "veryfast");
+    AppendArg(cmd, "-crf");
+    AppendArg(cmd, std::to_string(cfg.crf));
+    AppendArg(cmd, "-pix_fmt");
+    AppendArg(cmd, "yuv420p");
+
+    AppendArg(cmd, videoPath);
+    return cmd;
+}
+
+std::string BuildWindowVideoCommand(const RecorderConfig& cfg, const std::string& videoPath,
+    int width, int height)
+{
+    std::string cmd = "\"" + cfg.ffmpegPath + "\"";
+    AppendArg(cmd, "-y");
+    AppendArg(cmd, "-hide_banner");
+    AppendArg(cmd, "-loglevel");
+    AppendArg(cmd, "info");
+
+    // 视频由 C++ 侧抓帧后经 stdin 以原始 BGRA 帧送入，不需要 gdigrab。
+    AppendArg(cmd, "-f");
+    AppendArg(cmd, "rawvideo");
+    AppendArg(cmd, "-pix_fmt");
+    AppendArg(cmd, "bgra");
+    AppendArg(cmd, "-video_size");
+    AppendArg(cmd, std::to_string(width) + "x" + std::to_string(height));
+    AppendArg(cmd, "-framerate");
+    AppendArg(cmd, std::to_string(cfg.fps));
+    AppendArg(cmd, "-i");
+    AppendArg(cmd, "pipe:0");
+
+    AppendArg(cmd, "-an");
+    AppendArg(cmd, "-map");
+    AppendArg(cmd, "0:v:0");
+    AppendArg(cmd, "-vf");
+    AppendArg(cmd, "scale=trunc(iw/2)*2:trunc(ih/2)*2");
     AppendArg(cmd, "-c:v");
     AppendArg(cmd, "libx264");
     AppendArg(cmd, "-preset");

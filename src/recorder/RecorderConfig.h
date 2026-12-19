@@ -1,5 +1,10 @@
 #pragma once
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 #include <string>
 
 struct RecorderConfig
@@ -11,7 +16,7 @@ struct RecorderConfig
     int regionY = 0;
     int regionW = 1920;
     int regionH = 1080;
-    std::string windowTitle;
+    HWND window = nullptr; // 指定窗口模式：目标窗口句柄（按句柄抓客户区，不依赖标题）
 
     int fps = 30;
     bool drawMouse = true;
